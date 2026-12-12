@@ -81,37 +81,43 @@ def _capsule(d, cam, p0, p1, r0, r1, col, hl=None):
     a = (W / 2 + cam.F * x0 / z0, H / 2 - cam.F * y0 / z0); b = (W / 2 + cam.F * x1 / z1, H / 2 - cam.F * y1 / z1)
     ra, rb = cam.F * r0 / z0, cam.F * r1 / z1
     if max(abs(a[0] - W / 2), abs(b[0] - W / 2)) > 8 * W or max(abs(a[1] - H / 2), abs(b[1] - H / 2)) > 8 * H: return
-    c = tuple(int(255 * np.sqrt(v)) for v in col)
-    n = 6
-    for i in range(n + 1):    # tapered body as overlapping discs (clean AA-free taper)
-        f = i / n; x = a[0] + (b[0] - a[0]) * f; y = a[1] + (b[1] - a[1]) * f; r = ra + (rb - ra) * f
-        d.ellipse([x - r, y - r, x + r, y + r], fill=c)
-    d.line([a, b], fill=c, width=max(1, int(2 * (ra + rb) / 2)))
-    if hl is not None:
-        h = tuple(int(255 * np.sqrt(v)) for v in hl); off = -0.35 * ra
-        d.line([(a[0] + off, a[1] + off), (b[0] + off * 0.8, b[1] + off * 0.8)], fill=h, width=max(1, int((ra + rb) * 0.22)))
+    hl = col * 2.2 if hl is None else hl
+    n = int(np.clip(np.hypot(b[0] - a[0], b[1] - a[1]) / max(min(ra, rb) * 0.35, 1.0), 6, 160))
+    for L in range(8):                       # stacked layers: dark rim -> lit core gives rounded volume
+        k = L / 7.0
+        cc = col * (0.55 + 0.0 * k) * (1 - k) + hl * k if L else col * 0.5
+        c = tuple(int(255 * np.sqrt(np.clip(v, 0, 1))) for v in cc)
+        sc = 1 - 0.105 * L; off = -0.05 * L
+        for i in range(n + 1):
+            f = i / n; x = a[0] + (b[0] - a[0]) * f + off * ra; y = a[1] + (b[1] - a[1]) * f + off * ra
+            r = (ra + (rb - ra) * f) * sc
+            d.ellipse([x - r, y - r, x + r, y + r], fill=c)
 
-CLOTH = np.array([0.020, 0.024, 0.045]); CLOTH_HL = np.array([0.07, 0.085, 0.14])
-SKIN = np.array([0.36, 0.28, 0.27]); SKIN_HL = np.array([0.55, 0.45, 0.43]); ROPE = np.array([0.18, 0.12, 0.07])
+CLOTH = np.array([0.045, 0.055, 0.095]); CLOTH_HL = np.array([0.15, 0.19, 0.31])
+SKIN = np.array([0.50, 0.40, 0.38]); SKIN_HL = np.array([0.85, 0.72, 0.68]); ROPE = np.array([0.18, 0.12, 0.07])
 HAIR = np.array([0.012, 0.012, 0.02])
 
 def draw_body(d, cam, head=False):
     segs = []
     def add(p0, p1, r0, r1, c, hl): segs.append((np.array(p0, float), np.array(p1, float), r0, r1, c, hl))
-    add((0, -0.26, -0.11), (0, -1.25, -0.08), 0.15, 0.14, CLOTH, CLOTH_HL)                   # torso
-    add((-0.2, -0.55, -0.04), (0.2, -0.55, -0.04), 0.035, 0.035, ROPE, ROPE * 1.8)           # chest rope
+    add((0, -0.36, -0.12), (0, -1.15, -0.08), 0.085, 0.09, CLOTH, CLOTH_HL)                   # torso
+    add((-0.13, -0.50, -0.14), (0.13, -0.50, -0.14), 0.018, 0.018, ROPE, ROPE * 1.8)           # chest rope
     for sg in (-1, 1):
         add((sg * 0.20, -0.30, -0.08), (sg * 0.80, -0.34, -0.12), 0.075, 0.055, CLOTH, CLOTH_HL)   # sleeve
         add((sg * 0.80, -0.34, -0.12), (sg * 0.93, -0.345, -0.12), 0.050, 0.045, SKIN, SKIN_HL)    # wrist
-        add((sg * 0.74, -0.337, -0.12), (sg * 0.80, -0.34, -0.12), 0.07, 0.065, ROPE, ROPE * 1.8)   # wrist rope
-        add((sg * 0.93, -0.345, -0.12), (sg * 1.03, -0.35, -0.12), 0.052, 0.048, SKIN, SKIN_HL)     # palm
-        for j, dz in enumerate((-0.04, -0.013, 0.013, 0.04)):                                      # curled fingers
-            add((sg * 1.03, -0.35, -0.12 + dz), (sg * 1.10, -0.37, -0.12 + dz * 1.2), 0.016, 0.013, SKIN, SKIN_HL)
-        add((sg * 0.10, -1.25, -0.04), (sg * 0.10, -2.0, -0.04), 0.10, 0.085, CLOTH, CLOTH_HL)      # thigh
-        add((sg * 0.10, -2.0, -0.04), (sg * 0.11, -2.78, -0.10), 0.085, 0.058, CLOTH, CLOTH_HL)     # shin
-        add((sg * 0.11, -2.78, -0.10), (sg * 0.11, -3.02, -0.12), 0.056, 0.05, SKIN, SKIN_HL)       # ankle
-        add((sg * 0.11, -2.86, -0.11), (sg * 0.11, -2.92, -0.11), 0.07, 0.07, ROPE, ROPE * 1.8)     # ankle rope
-        add((sg * 0.11, -3.02, -0.12), (sg * 0.11, -3.08, 0.03), 0.05, 0.04, SKIN, SKIN_HL)         # foot
+        add((sg * 0.86, -0.343, -0.12), (sg * 0.91, -0.345, -0.12), 0.066, 0.064, ROPE, ROPE * 1.8)   # wrist rope
+        add((sg * 0.93, -0.345, -0.12), (sg * 1.05, -0.352, -0.12), 0.060, 0.056, SKIN, SKIN_HL)     # back of hand
+        for dz, sp in ((-0.050, -0.35), (-0.017, -0.12), (0.017, 0.12), (0.050, 0.35)):               # splayed fingers
+            p = np.array([sg * 1.05, -0.352, -0.12 + dz]); dirv = np.array([sg * 1.0, -0.06, sp * 0.6]); dirv /= np.linalg.norm(dirv)
+            for seg_len, r0, r1 in ((0.045, 0.019, 0.016), (0.036, 0.016, 0.014), (0.030, 0.014, 0.011)):
+                q = p + dirv * seg_len; add(p, q, r0, r1, SKIN, SKIN_HL); p = q; dirv = dirv + np.array([0, -0.12, -0.05]); dirv /= np.linalg.norm(dirv)
+        add((sg * 0.96, -0.350, -0.075), (sg * 1.02, -0.362, -0.03), 0.024, 0.019, SKIN, SKIN_HL)    # thumb
+        add((sg * 1.02, -0.362, -0.03), (sg * 1.055, -0.372, 0.0), 0.019, 0.015, SKIN, SKIN_HL)
+        add((sg * 0.12, -1.15, -0.04), (sg * 0.17, -2.0, -0.04), 0.10, 0.085, CLOTH, CLOTH_HL)      # thigh
+        add((sg * 0.17, -2.0, -0.04), (sg * 0.19, -2.78, -0.10), 0.085, 0.058, CLOTH, CLOTH_HL)     # shin
+        add((sg * 0.19, -2.78, -0.10), (sg * 0.19, -3.02, -0.12), 0.056, 0.05, SKIN, SKIN_HL)       # ankle
+        add((sg * 0.19, -2.88, -0.11), (sg * 0.19, -2.93, -0.11), 0.062, 0.062, ROPE, ROPE * 1.8)     # ankle rope
+        add((sg * 0.19, -3.02, -0.12), (sg * 0.19, -3.08, 0.03), 0.055, 0.045, SKIN, SKIN_HL)         # foot
     if head:
         add((0, 0.06, -0.06), (0, 0.04, -0.07), 0.135, 0.13, HAIR, HAIR * 3)
         add((0, -0.10, -0.05), (0, -0.2, -0.04), 0.06, 0.07, SKIN, SKIN_HL)
